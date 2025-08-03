@@ -1,0 +1,29 @@
+name: Release Zip
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+
+jobs:
+  zip-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Archive Release
+        uses: thedoctor0/zip-release@0.7.5
+        with:
+          filename: 'homelab_stack.zip'
+          exclusions: '*.git* *.github* README.md docs/** docs/ .gitignore'
+
+      - name: Upload release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: homelab_stack.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

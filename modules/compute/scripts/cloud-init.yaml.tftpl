@@ -1,0 +1,22 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - lsb-release
+  - git
+
+# --- Write files ----
+write_files:
+  - path: /srv/homelab/startup.sh
+    content: |
+      ${duc_setup_script}
+    permissions: "0755"
+
+# --- Run commands ---
+runcmd:
+  - |
+    ${startup_script}

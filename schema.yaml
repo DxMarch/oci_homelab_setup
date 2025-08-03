@@ -1,0 +1,185 @@
+title: Homelab Server on OCI
+description: Deploy a comprehensive homelab server on Oracle Cloud Infrastructure (OCI) with containerized services including Headscale, reverse proxy, and other self-hosted applications. This stack provisions a compute instance, configures networking, and optionally generates SSH keys for secure access.
+stackDescription: This stack sets up a complete homelab environment on OCI, including all required networking and compute resources. The server runs containerized services including Headscale (open-source Tailscale coordination server), Caddy reverse proxy, and other homelab applications.
+informationalText: Use this stack to quickly deploy a production-ready homelab server on OCI. The deployment includes Docker containers for various services, automatic SSL certificates, and secure networking configuration.
+schemaVersion: 1.1.0
+version: "20250727"
+locale: "en"
+
+# --------------- Variable Groups ---------------
+# Sections for organizing variables in the stack configuration UI
+variableGroups:
+- title: General Configuration
+  visible: false
+  variables:
+    - compartment_ocid
+    - tenancy_ocid
+    - region
+
+- title: Compute Configuration
+  visible: true
+  variables:
+    - instance_shape
+    - generate_ssh_key_pair
+    - ssh_public_key
+    - use_tenancy_level_policy
+
+- title: Network Configuration
+  visible: true
+  variables:
+    - use_reserved_ip
+    - existing_reserved_ip_id
+    - use_existing_vcn
+    - existing_vcn_id
+    - use_existing_subnet
+    - existing_subnet_id
+
+- title: Homelab Services Configuration
+  visible: true
+  variables:
+    - letsencrypt_email
+    - headscale_url
+
+variables:
+    # --------------- General Configuration ---------------
+  # Will be filled in automatically by the stack
+  tenancy_ocid:
+    title: Tenancy ID
+    description: The Oracle Cloud Identifier (OCID) for your tenancy
+    type: string
+    required: true
+    visible: false
+
+  region:
+    title: ${Messages.solutionsHub.genericVariables.region.title()}
+    description: ${Messages.solutionsHub.genericVariables.region.description()}
+    type: oci:identity:region:name
+    required: true
+    visible: false
+
+  compartment_id:
+    title: ${Messages.solutionsHub.genericVariables.compartment.title()}
+    description: ${Messages.solutionsHub.genericVariables.compartment.description()}
+    type: oci:identity:compartment:id
+    required: true
+    visible: false
+
+  # ---------------- Compute Configuration ---------------
+  instance_shape:
+    title: Instance Shape
+    description: The shape of the compute instance to run the homelab server. For most use cases, the default is sufficient.
+    type: oci:core:instanceshape:name
+    default: VM.Standard.E2.1.Micro
+    required: true
+    dependsOn:
+      compartmentId: ${compartment_ocid}
+  
+  generate_ssh_key_pair:
+    title: Generate SSH Key Pair
+    description: If enabled, a new SSH key pair will be generated for accessing the homelab server. If disabled, you must provide your own public key.
+    type: boolean
+    default: true
+    required: true
+
+  ssh_public_key:
+    title: SSH Public Key
+    description: Provide your SSH public key if not generating one.
+    type: oci:core:ssh:publickey
+    required: false
+    additionalProps:
+      allowMultiple: true
+    pattern: "((^(ssh-rsa AAAAB3NzaC1yc2|ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNT|ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzOD|ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1Mj|ssh-ed25519 AAAAC3NzaC1lZDI1NTE5|ssh-dss AAAAB3NzaC1kc3)[0-9A-Za-z+\/]+[=]{0,3})( [^,]*)?)(,((ssh-rsa AAAAB3NzaC1yc2|ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNT|ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzOD|ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1Mj|ssh-ed25519 AAAAC3NzaC1lZDI1NTE5|ssh-dss AAAAB3NzaC1kc3)[0-9A-Za-z+\/]+[=]{0,3})( [^,]*)?)*$"
+    visible:
+      not:
+        - generate_ssh_key_pair
+
+  use_reserved_ip:
+    title: Use Reserved Public IP
+    description: If enabled, creates and assigns a reserved (static) public IP address to the instance. This ensures the IP address persists across instance restarts and rebuilds.
+    type: boolean
+    default: false
+    required: true
+
+  existing_reserved_ip_id:
+    title: Existing Reserved IP OCID
+    description: The OCID of an existing reserved public IP to assign to the instance (optional - leave empty to create a new reserved IP).
+    type: string
+    default: ""
+    required: false
+    visible: use_reserved_ip
+
+  use_existing_vcn:
+    title: Use Existing VCN
+    description: If enabled, use an existing VCN instead of creating a new one.
+    type: boolean
+    default: false
+    required: true
+
+  existing_vcn_id:
+    title: Existing VCN OCID
+    description: The OCID of the existing VCN to use (required if Use Existing VCN is enabled).
+    type: string
+    default: ""
+    required: true
+    visible: use_existing_vcn
+
+  use_existing_subnet:
+    title: Use Existing Subnet
+    description: If enabled, use an existing subnet instead of creating a new one within the VCN.
+    type: boolean
+    default: false
+    required: true
+    visible: use_existing_vcn
+
+  existing_subnet_id:
+    title: Existing Subnet OCID
+    description: The OCID of the existing subnet to use (required if Use Existing Subnet is enabled).
+    type: string
+    default: ""
+    required: true
+    visible:
+      and:
+        - use_existing_vcn
+        - use_existing_subnet
+
+  use_tenancy_level_policy:
+    title: Use Tenancy-Level Policy
+    description: If enabled, the stack will assume required policies are set at the tenancy level. Disable if you want to use compartment-level policies only.
+    type: boolean
+    default: true
+    required: true
+
+  # ---------------- Homelab Services Configuration ----------------
+  letsencrypt_email:
+    title: Let's Encrypt Email
+    description: Email address for Let's Encrypt ACME registration. Used for SSL certificate issuance and renewal notifications for all homelab services.
+    type: string
+    required: false
+    default: ""
+    pattern: "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"
+
+  headscale_url:
+    title: Headscale Domain
+    description: Domain to assign to the Headscale coordination server (e.g., headscale.example.com). This will be one of the containerized services in your homelab.
+    type: string
+    required: true
+
+# ---------------- Output Configuration ----------------
+outputGroups:
+  - title: Homelab Server Outputs
+    outputs:
+      - compute_instance_public_ip- 
+      - generated_instance_ssh_private_key
+
+outputs:
+  compute_instance_public_ip:
+    title: Homelab Server Public IP
+    displayText: The public IP address of your homelab server (reserved if that option was enabled). Use this to set up an A record in your DNS provider.
+    type: copyableString
+    visible: true
+
+  generated_instance_ssh_private_key:
+    title: Generated SSH Private Key
+    displayText: The generated SSH private key for accessing your homelab server (if key generation was enabled).
+    type: string
+    visible: true
